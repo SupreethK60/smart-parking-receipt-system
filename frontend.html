@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartPark — Live Navigation</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #070a0f;
+  --surface:  #0d1117;
+  --card:     #111820;
+  --border:   #1e2d3d;
+  --accent:   #00d4ff;
+  --green:    #00ff88;
+  --red:      #ff3355;
+  --orange:   #ff8c00;
+  --purple:   #a855f7;
+  --yellow:   #ffd700;
+  --text:     #cdd9e5;
+  --muted:    #4a5568;
+  --glow:     rgba(0,212,255,0.15);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Exo 2', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Animated grid background */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none; z-index: 0;
+}
+
+/* ── HEADER ── */
+header {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(7,10,15,0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  display: flex; align-items: center; gap: 24px; height: 62px;
+}
+.logo {
+  font-family: 'Orbitron', monospace;
+  font-size: 1.3rem; font-weight: 900;
+  letter-spacing: 3px;
+  color: var(--accent);
+  text-shadow: 0 0 20px rgba(0,212,255,0.5);
+  white-space: nowrap;
+}
+.logo span { color: var(--green); }
+
+.hdr-divider { width: 1px; height: 32px; background: var(--border); }
+
+.stat-bar { display: flex; gap: 20px; flex: 1; }
+.stat-chip {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.8rem;
+}
+.stat-chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+.stat-chip.free  .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.stat-chip.occ   .dot { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+.stat-chip.total .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.stat-chip .sv { font-weight: 700; font-size: 1rem; }
+.stat-chip.free  .sv { color: var(--green); }
+.stat-chip.occ   .sv { color: var(--red); }
+.stat-chip.total .sv { color: var(--accent); }
+
+.conn-status {
+  margin-left: auto;
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.72rem; font-family: 'Share Tech Mono', monospace;
+  color: var(--muted);
+}
+.conn-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--red); transition: background 0.3s;
+}
+.conn-dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); animation: breathe 2s ease-in-out infinite; }
+@keyframes breathe { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* ── LAYOUT ── */
+.app { display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 62px); position: relative; z-index: 1; }
+
+/* ── SIDEBAR ── */
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+.sb-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.sb-tab {
+  flex: 1; padding: 12px; text-align: center;
+  font-family: 'Orbitron', monospace; font-size: 0.6rem;
+  font-weight: 700; letter-spacing: 1px;
+  color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+}
+.sb-tab.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(0,212,255,0.05); }
+.sb-tab:hover:not(.active) { color: var(--text); }
+
+.tab-panel { display: none; flex-direction: column; flex: 1; overflow-y: auto; padding: 16px; }
+.tab-panel.active { display: flex; }
+
+/* Entry form */
+.field { margin-bottom: 14px; }
+.field label {
+  display: block; font-size: 0.65rem; font-family: 'Orbitron', monospace;
+  color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px;
+}
+.plate-input {
+  width: 100%; padding: 11px 14px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--accent);
+  font-family: 'Share Tech Mono', monospace; font-size: 1.1rem;
+  text-transform: uppercase; letter-spacing: 4px; outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.plate-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,212,255,0.1), inset 0 0 20px rgba(0,212,255,0.03);
+}
+.select-input {
+  width: 100%; padding: 10px 14px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text);
+  font-family: 'Exo 2', sans-serif; font-size: 0.9rem; outline: none; cursor: pointer;
+}
+.select-input:focus { border-color: var(--accent); }
+
+.btn-primary {
+  width: 100%; padding: 13px;
+  background: linear-gradient(135deg, #0088aa, #00d4ff);
+  color: #000; border: none; border-radius: 6px;
+  font-family: 'Orbitron', monospace; font-size: 0.72rem;
+  font-weight: 700; letter-spacing: 2px; cursor: pointer;
+  transition: all 0.2s; margin-top: 4px;
+  position: relative; overflow: hidden;
+}
+.btn-primary::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, transparent 40%, rgba(255,255,255,0.15));
+  opacity: 0; transition: opacity 0.2s;
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,212,255,0.3); }
+.btn-primary:hover::before { opacity: 1; }
+.btn-primary:active { transform: translateY(0); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* Nav panel */
+.nav-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; padding: 14px; margin-bottom: 14px;
+  display: none;
+}
+.nav-card.show { display: block; animation: slideUp 0.3s ease; }
+@keyframes slideUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+.nav-plate {
+  font-family: 'Share Tech Mono', monospace; font-size: 1.3rem;
+  font-weight: 700; color: var(--accent); letter-spacing: 4px;
+  border: 1px solid rgba(0,212,255,0.3); border-radius: 5px;
+  padding: 6px 12px; display: inline-block; margin-bottom: 10px;
+  background: rgba(0,212,255,0.05);
+}
+.nav-meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 10px; line-height: 1.8; }
+.nav-meta b { color: var(--text); }
+
+.metrics-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.metric {
+  flex: 1; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px 6px; text-align: center;
+}
+.metric-val { font-family: 'Share Tech Mono', monospace; font-size: 0.95rem; font-weight: 700; }
+.metric-val.green { color: var(--green); }
+.metric-val.blue  { color: var(--accent); }
+.metric-val.orange{ color: var(--orange); }
+.metric-lbl { font-size: 0.58rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
+
+.steps-list { display: flex; flex-direction: column; gap: 4px; }
+.step-row {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 7px 8px; background: var(--bg); border-radius: 5px;
+  font-size: 0.75rem; border-left: 2px solid var(--border);
+  transition: border-color 0.2s;
+}
+.step-row.active-step { border-left-color: var(--accent); background: rgba(0,212,255,0.05); }
+.step-num {
+  min-width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); color: #000;
+  font-size: 0.6rem; font-weight: 700; font-family: 'Orbitron', monospace;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.step-txt { color: var(--muted); line-height: 1.4; }
+.step-txt b { color: var(--text); }
+
+/* Vehicle list */
+.veh-list { display: flex; flex-direction: column; gap: 6px; }
+.veh-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 7px; padding: 10px 12px;
+  display: flex; justify-content: space-between; align-items: center;
+  cursor: pointer; transition: all 0.2s;
+}
+.veh-card:hover { border-color: var(--accent); background: rgba(0,212,255,0.05); }
+.veh-card.active-nav { border-color: var(--accent); box-shadow: 0 0 12px rgba(0,212,255,0.2); }
+.veh-plate { font-family: 'Share Tech Mono', monospace; font-size: 0.95rem; font-weight: 700; color: var(--accent); }
+.veh-info  { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+.veh-btns  { display: flex; gap: 5px; }
+.btn-sm {
+  padding: 5px 10px; border: none; border-radius: 5px;
+  font-family: 'Exo 2', sans-serif; font-size: 0.72rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+}
+.btn-nav  { background: rgba(0,212,255,0.15); color: var(--accent); border: 1px solid rgba(0,212,255,0.3); }
+.btn-nav:hover  { background: rgba(0,212,255,0.3); }
+.btn-exit { background: rgba(255,51,85,0.15); color: var(--red); border: 1px solid rgba(255,51,85,0.3); }
+.btn-exit:hover { background: rgba(255,51,85,0.3); }
+
+/* Log */
+.log-list { display: flex; flex-direction: column; gap: 4px; font-family: 'Share Tech Mono', monospace; font-size: 0.72rem; }
+.log-row { padding: 7px 10px; border-radius: 5px; display: flex; gap: 8px; align-items: center; }
+.log-row.entry { background: rgba(0,255,136,0.06); border-left: 2px solid var(--green); }
+.log-row.exit  { background: rgba(255,51,85,0.06);  border-left: 2px solid var(--red); }
+.log-action { font-size: 0.65rem; padding: 2px 7px; border-radius: 3px; }
+.log-action.entry { background: rgba(0,255,136,0.2); color: var(--green); }
+.log-action.exit  { background: rgba(255,51,85,0.2);  color: var(--red); }
+.log-plate { color: var(--accent); }
+.log-slot  { color: var(--muted); margin-left: auto; }
+.log-time  { color: var(--muted); font-size: 0.6rem; }
+
+.empty-state { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 0.82rem; }
+
+/* Legend */
+.legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.leg-row { display: flex; align-items: center; gap: 7px; font-size: 0.72rem; color: var(--muted); }
+.leg-swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+
+/* ── MAP AREA ── */
+.map-area {
+  overflow: auto; padding: 20px;
+  background: var(--bg);
+  display: flex; flex-direction: column; gap: 28px;
+}
+
+.level-section {}
+.level-hdr {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+}
+.lvl-badge {
+  font-family: 'Orbitron', monospace; font-size: 0.7rem; font-weight: 700;
+  padding: 4px 14px; border-radius: 20px;
+  background: rgba(0,212,255,0.1); color: var(--accent);
+  border: 1px solid rgba(0,212,255,0.3);
+  letter-spacing: 2px;
+}
+.lvl-title { font-family: 'Exo 2', sans-serif; font-size: 1rem; font-weight: 600; }
+.lvl-stat  { margin-left: auto; font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; color: var(--muted); }
+
+.floor-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px; position: relative;
+}
+
+/* GRID */
+.park-grid {
+  display: grid;
+  gap: 3px;
+  position: relative;
+}
+
+.cell {
+  border-radius: 5px; position: relative;
+  min-height: 50px; min-width: 62px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  font-size: 0.55rem; text-align: center;
+  border: 1.5px solid transparent;
+  transition: all 0.2s; cursor: default;
+  overflow: hidden;
+}
+.cell::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.03), transparent);
+  pointer-events: none;
+}
+
+.cell.slot   { cursor: pointer; }
+.cell.slot:hover { transform: scale(1.04); z-index: 5; }
+
+.cell.free   { background: #071a10; border-color: #1a5c30; }
+.cell.occ    { background: #1a070a; border-color: #5c1a22; }
+.cell.target {
+  background: #041520; border-color: var(--accent);
+  box-shadow: 0 0 16px rgba(0,212,255,0.4), inset 0 0 12px rgba(0,212,255,0.05);
+  animation: targetPulse 1.2s ease-in-out infinite;
+}
+.cell.road   { background: #0a0e14; border-color: #151d28; cursor: default; }
+.cell.road.path-road {
+  background: #04131f; border-color: rgba(0,212,255,0.4);
+  box-shadow: inset 0 0 8px rgba(0,212,255,0.08);
+}
+.cell.lift   { background: #150a25; border-color: #6b35b0; cursor: default; }
+.cell.entry  { background: #071a0a; border-color: #2a7a35; cursor: default; }
+.cell.empty  { background: transparent; border-color: transparent; cursor: default; }
+
+@keyframes targetPulse {
+  0%,100% { box-shadow: 0 0 12px rgba(0,212,255,0.3), inset 0 0 8px rgba(0,212,255,0.05); }
+  50%      { box-shadow: 0 0 28px rgba(0,212,255,0.6), inset 0 0 16px rgba(0,212,255,0.1); }
+}
+
+.cell-lbl  { font-family: 'Share Tech Mono', monospace; font-weight: 700; font-size: 0.57rem; line-height: 1.2; }
+.cell-type { font-size: 0.48rem; color: var(--muted); margin-top: 1px; letter-spacing: 0.5px; }
+.cell-plate{ font-size: 0.46rem; color: #ff8888; font-family: 'Share Tech Mono', monospace; margin-top: 1px; }
+.cell-icon { font-size: 1rem; }
+
+/* SVG path overlay */
+.grid-outer { position: relative; }
+.path-svg {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none; z-index: 10; overflow: visible;
+}
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  padding: 13px 20px; border-radius: 8px;
+  font-family: 'Exo 2', sans-serif; font-size: 0.85rem;
+  z-index: 999; animation: toastIn 0.3s ease;
+  backdrop-filter: blur(10px); max-width: 320px;
+  border: 1px solid;
+}
+.toast.success { background: rgba(0,255,136,0.1); border-color: var(--green); color: var(--green); }
+.toast.error   { background: rgba(255,51,85,0.1);  border-color: var(--red);   color: var(--red); }
+.toast.info    { background: rgba(0,212,255,0.1);  border-color: var(--accent); color: var(--accent); }
+@keyframes toastIn { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* Loading overlay */
+.loading-overlay {
+  position: fixed; inset: 0; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 999; transition: opacity 0.5s;
+}
+.loading-logo {
+  font-family: 'Orbitron', monospace; font-size: 2.5rem; font-weight: 900;
+  color: var(--accent); text-shadow: 0 0 30px rgba(0,212,255,0.5);
+  animation: logoPulse 1s ease-in-out infinite;
+  letter-spacing: 6px;
+}
+@keyframes logoPulse { 0%,100%{opacity:1;text-shadow:0 0 30px rgba(0,212,255,0.5)} 50%{opacity:0.6;text-shadow:0 0 60px rgba(0,212,255,0.8)} }
+.loading-sub { color: var(--muted); font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; margin-top: 12px; letter-spacing: 3px; }
+.loading-bar { width: 200px; height: 2px; background: var(--border); border-radius: 2px; margin-top: 24px; overflow: hidden; }
+.loading-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; animation: loadBar 1.5s ease-in-out infinite; }
+@keyframes loadBar { 0%{width:0;margin-left:0} 50%{width:100%;margin-left:0} 100%{width:0;margin-left:100%} }
+</style>
+</head>
+<body>
+
+<!-- Loading screen -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-logo">SMART<span style="color:var(--green)">PARK</span></div>
+  <div class="loading-sub">CONNECTING TO BACKEND...</div>
+  <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="logo">SMART<span>PARK</span></div>
+  <div class="hdr-divider"></div>
+  <div class="stat-bar">
+    <div class="stat-chip free">
+      <div class="dot"></div>
+      <span>Free:</span>
+      <span class="sv" id="hFree">--</span>
+    </div>
+    <div class="stat-chip occ">
+      <div class="dot"></div>
+      <span>Occupied:</span>
+      <span class="sv" id="hOcc">--</span>
+    </div>
+    <div class="stat-chip total">
+      <div class="dot"></div>
+      <span>Total:</span>
+      <span class="sv" id="hTotal">--</span>
+    </div>
+  </div>
+  <div class="conn-status">
+    <div class="conn-dot" id="connDot"></div>
+    <span id="connTxt">CONNECTING</span>
+  </div>
+  <a href="/receipt" style="
+    margin-left:12px; padding:8px 16px; border-radius:8px;
+    background:linear-gradient(135deg,rgba(0,255,136,0.12),rgba(0,180,90,0.08));
+    border:1.5px solid var(--green); color:var(--green);
+    font-family:'Orbitron',sans-serif; font-size:0.65rem; font-weight:700;
+    letter-spacing:1px; text-decoration:none;
+    display:inline-flex; align-items:center; gap:6px;
+    transition:all 0.2s; white-space:nowrap;
+  " onmouseover="this.style.boxShadow='0 0 16px rgba(0,255,136,0.3)'"
+     onmouseout="this.style.boxShadow='none'">
+    💳 CHECKOUT &amp; RECEIPT
+  </a>
+</header>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb-tabs">
+      <div class="sb-tab active" onclick="switchTab('entry')">ENTRY</div>
+      <div class="sb-tab" onclick="switchTab('navigate')">NAVIGATE</div>
+      <div class="sb-tab" onclick="switchTab('vehicles')">VEHICLES</div>
+      <div class="sb-tab" onclick="switchTab('log')">LOG</div>
+    </div>
+
+    <!-- ENTRY TAB -->
+    <div class="tab-panel active" id="tab-entry">
+      <div class="field">
+        <label>License Plate</label>
+        <input class="plate-input" id="plateIn" placeholder="MH12AB1234" maxlength="12"
+               oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <div class="field">
+        <label>Vehicle Type</label>
+        <select class="select-input" id="vtypeIn">
+          <option value="sedan">🚗 Sedan / Hatchback</option>
+          <option value="SUV">🚙 SUV / MPV</option>
+          <option value="EV">⚡ Electric Vehicle (EV)</option>
+          <option value="reserved">⭐ Reserved</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Entry Point</label>
+        <select class="select-input" id="entryLvlIn">
+          <option value="B1">Basement 1 — Main Entry (Top)</option>
+          <option value="B2">Basement 2 — Ramp Entry</option>
+        </select>
+      </div>
+      <button class="btn-primary" id="allocBtn" onclick="allocate()">
+        ⬡ DETECT &amp; ALLOCATE SLOT
+      </button>
+
+      <div style="margin-top:20px">
+        <div style="font-family:'Orbitron',monospace;font-size:0.6rem;color:var(--muted);letter-spacing:2px;margin-bottom:10px">LEGEND</div>
+        <div class="legend-grid">
+          <div class="leg-row"><div class="leg-swatch" style="background:#071a10;border:1.5px solid #1a5c30"></div>Free slot</div>
+          <div class="leg-row"><div class="leg-swatch" style="background:#1a070a;border:1.5px solid #5c1a22"></div>Occupied</div>
+          <div class="leg-row"><div class="leg-swatch" style="background:#041520;border:1.5px solid var(--accent)"></div>Target slot</div>
+          <div class="leg-row"><div class="leg-swatch" style="background:#04131f;border:1.5px solid rgba(0,212,255,0.4)"></div>Path</div>
+          <div class="leg-row"><div class="leg-swatch" style="background:#150a25;border:1.5px solid #6b35b0"></div>Lift</div>
+          <div class="leg-row"><div class="leg-swatch" style="background:#071a0a;border:1.5px solid #2a7a35"></div>Entry/Exit</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NAVIGATE TAB -->
+    <div class="tab-panel" id="tab-navigate">
+      <div class="nav-card" id="navCard">
+        <div class="nav-plate" id="nPlate">--</div>
+        <div class="nav-meta">
+          Level: <b id="nLvl">--</b> &nbsp;·&nbsp;
+          Slot: <b id="nSlot">--</b> &nbsp;·&nbsp;
+          Type: <b id="nType">--</b><br>
+          Parked: <b id="nTime">--</b>
+        </div>
+        <div class="metrics-row">
+          <div class="metric">
+            <div class="metric-val green" id="mDist">--</div>
+            <div class="metric-lbl">Distance</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val blue" id="mTime">--</div>
+            <div class="metric-lbl">Walk Est.</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val orange" id="mTurns">--</div>
+            <div class="metric-lbl">Turns</div>
+          </div>
+        </div>
+        <div class="steps-list" id="stepsList"></div>
+      </div>
+      <div class="empty-state" id="navEmpty">Select a vehicle from the Vehicles tab or allocate a new one</div>
+    </div>
+
+    <!-- VEHICLES TAB -->
+    <div class="tab-panel" id="tab-vehicles">
+      <div class="veh-list" id="vehList">
+        <div class="empty-state">No vehicles parked</div>
+      </div>
+    </div>
+
+    <!-- LOG TAB -->
+    <div class="tab-panel" id="tab-log">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span style="font-family:'Orbitron',monospace;font-size:0.6rem;color:var(--muted);letter-spacing:2px">RECENT ACTIVITY</span>
+        <button class="btn-sm btn-nav" onclick="loadLog()">↻ Refresh</button>
+      </div>
+      <div class="log-list" id="logList">
+        <div class="empty-state">Loading log...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP AREA -->
+  <div class="map-area" id="mapArea">
+    <div id="levelB1" class="level-section"></div>
+    <div id="levelB2" class="level-section"></div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:5000/api';
+
+// ── GRID LAYOUT — exactly matching floor plan images ──
+// Grid: 12 cols × 10 rows to fit all elements properly
+const ROWS = 10, COLS = 12;
+
+/*
+ B1 (Image 2) Layout:
+ - Top row (row0): slot(sedan) left | slot(SUV)x5 | Slot(R)x3 | EXIT | ENTRY  (right side)
+ - Row 1: vertical ROAD on col1 | top ROAD lane cols 2-10 | right vertical road col10
+ - Row 2: slot(sedan) col0 | slot(E) col1 | LIFT col1-2 | 6 inner slots | ramp block col8-9
+ - Row 3: slot col0 | road col1 | 6 inner slots | ramp (DOWN PATH TO EXIT) col8
+ - Row 4: slot col0 | road col1 | 6 inner slots
+ - Row 5: middle ROAD lane cols 1-10
+ - Row 6: slot col0 | road col1 | 2 slots | entry ramp block col4-5 | 4 more slots
+ - Row 7: Slot(sedan) col0 | road col1 | 6 inner slots
+ - Row 8: bottom ROAD lane cols 1-10
+ - Row 9: MESS ENTRY col0 | Slot(sedan)x2 | slots x4 | Slot(sedan)x2 | ENTRY TO BBA col11
+*/
+
+function makeB1() {
+  const g = Array.from({length:ROWS}, ()=>Array(COLS).fill('empty'));
+
+  // Row 0 — top perimeter
+  g[0][0]='slot';                                  // SLOT(sedan) far-left
+  for(let c=2;c<7;c++) g[0][c]='slot';             // SUV slots
+  g[0][7]='slot'; g[0][8]='slot'; g[0][9]='slot'; // Reserved
+  g[0][10]='entry';  // EXIT
+  g[0][11]='entry';  // ENTRY ← car enters here
+
+  // Row 1 — TOP ROAD (full width)
+  for(let c=1;c<12;c++) g[1][c]='road';
+
+  // Vertical spines
+  for(let r=1;r<9;r++) g[r][1] ='road';   // left spine col1
+  for(let r=1;r<9;r++) g[r][8] ='road';   // right inner spine col8
+  for(let r=1;r<9;r++) g[r][10]='road';   // right outer spine col10
+
+  // Row 2 — upper block top row (cols 2-7 = slots, col8/9/10 = ramp area)
+  g[2][0]='lift';
+  for(let c=2;c<8;c++) g[2][c]='slot';
+  g[2][9]='ramp'; g[2][10]='road';  // DOWN PATH TO EXIT ramp
+
+  // Row 3 — upper block bottom row
+  g[3][0]='slot';
+  for(let c=2;c<8;c++) g[3][c]='slot';
+  g[3][9]='road'; g[3][10]='road';  // ramp continuation
+
+  // Row 4 — MIDDLE ROAD (between upper and lower blocks)
+  for(let c=1;c<11;c++) g[4][c]='road';
+
+  // Row 5 — left perimeter slots between blocks
+  g[5][0]='slot';
+  // col1=road(spine), col8=road(spine), col10=road(spine) — no inner slots
+
+  // Row 6 — LOWER BLOCK AISLE (road, also serves lower slots from inside)
+  g[6][0]='slot';
+  for(let c=1;c<9;c++) g[6][c]='road';  // aisle road row6
+  g[6][9]='ramp'; g[6][10]='road';       // ENTRY FROM B2 ramp right side
+
+  // Row 7 — lower block bottom row
+  g[7][0]='slot';
+  for(let c=2;c<8;c++) g[7][c]='slot';
+  g[7][9]='road'; g[7][10]='road';
+
+  // Row 8 — BOTTOM ROAD
+  for(let c=1;c<11;c++) g[8][c]='road';
+
+  // Row 9 — bottom perimeter
+  g[9][0]='entry';   // MESS ENTRY
+  for(let c=1;c<10;c++) g[9][c]='slot';
+  g[9][11]='entry';  // ENTRY TO BBA
+
+  return g;
+}
+
+/*
+ B2 (Image 1) Layout:
+ - Perimeter slots on top, bottom, left, right (outside the inner road box)
+ - Left side: LIFT, SLOT(EV)x2, SLOT(rese)x2
+ - Inner area has a box road with 3 horizontal roads
+ - Right side: "exit to level 0" connects to B1 ramp (top-right of inner box)
+ - Right side: "entry from level 0" connects from B1 (bottom-right of inner box)
+ - Inner slots: 2 slots left of upper ramp block, 2 slots+2 slots right; same for lower
+*/
+
+function makeB2() {
+  const g = Array.from({length:ROWS}, ()=>Array(COLS).fill('empty'));
+
+  // Top perimeter (row 0) — outside slots
+  g[0][0]='slot';    // SLOT (top-left)
+  g[0][2]='slot';    // SLOT(sedan)
+  g[0][4]='slot';    // SLOT(SUV)
+  g[0][5]='slot';    // SLOT(SUV)
+  g[0][9]='slot';    // SLOT(sedan) top-right area
+  g[0][11]='slot';   // SLOT far right
+
+  // Left perimeter (col 0)
+  g[2][0]='slot';    // SLOT(EV)
+  g[3][0]='lift';    // LIFT
+  g[5][0]='slot';    // SLOT(EV)
+  g[7][0]='slot';    // SLOT(rese)
+  g[8][0]='slot';    // SLOT(rese)
+
+  // Right perimeter (col 11)
+  g[2][11]='slot';   // SLOT(sedan) right
+  g[4][11]='slot';   // SLOT right
+  g[6][11]='slot';   // SLOT(sedan)
+  g[8][11]='slot';   // SLOT(sedan)
+
+  // ── Inner road box ──
+  // Top inner road (row 1) — cols 2-10
+  for(let c=2;c<11;c++) g[1][c]='road';
+
+  // Left vertical inner road (col 2) — rows 1-9
+  for(let r=1;r<9;r++) g[r][2]='road';
+
+  // Right vertical inner road (col 10) — rows 1-9
+  for(let r=1;r<9;r++) g[r][10]='road';
+
+  // Middle road 1 (row 4) — cols 2-10
+  for(let c=2;c<11;c++) g[4][c]='road';
+
+  // Middle road 2 (row 7) — cols 2-10 (bottom of lower block)  
+  for(let c=2;c<11;c++) g[7][c]='road';
+
+  // Bottom inner road (row 9) — cols 2-10
+  for(let c=2;c<11;c++) g[9][c]='road';
+
+  // ── EXIT to level 0 — top-right of inner box ──
+  g[1][10]='road';  // already road
+  g[2][10]='ramp';  // EXIT ramp going UP to B1
+
+  // ── ENTRY from level 0 — bottom-right of inner box ──
+  g[6][10]='ramp';  // ENTRY ramp coming DOWN from B1
+  g[7][10]='road';  // already road
+
+  // ── Inner slots — upper block (rows 2-3, between road col2 and ramp col8-9) ──
+  g[2][3]='slot';   // SLOT left of upper ramp
+  g[3][3]='slot';   // SLOT left of upper ramp row2
+  // Central slots in upper block
+  g[2][6]='slot'; g[2][7]='slot';
+  g[3][6]='slot'; g[3][7]='slot';
+  // Upper ramp block (cols 4-5, rows 2-3) — the escalator/ramp structure
+  g[2][4]='ramp_struct'; g[2][5]='ramp_struct';
+  g[3][4]='ramp_struct'; g[3][5]='ramp_struct';
+
+  // ── Inner slots — lower block (rows 5-6) ──
+  g[5][3]='slot';
+  g[6][3]='slot';
+  g[5][6]='slot'; g[5][7]='slot';
+  g[6][6]='slot'; g[6][7]='slot';
+  // Lower ramp block
+  g[5][4]='ramp_struct'; g[5][5]='ramp_struct';
+  g[6][4]='ramp_struct'; g[6][5]='ramp_struct';
+
+  // Bottom perimeter (row 9 outer slots — below inner road)
+  g[9][0]='slot';    // SLOT(rese)
+  g[9][2]='slot';    // SLOT(sedan)
+  // row 9 cols 3-7 are slots
+  for(let c=3;c<8;c++) g[9][c]='slot'; // SUV slots bottom
+  g[9][9]='slot';    // SLOT(sedan)
+  g[9][11]='slot';   // far right
+
+  return g;
+}
+
+const GRIDS = { B1: makeB1(), B2: makeB2() };
+
+// ── STATE ──
+let slotsData   = {};   // slot_id -> slot
+let parkedData  = {};   // plate   -> vehicle
+let activeNav   = null; // plate
+let carAnim     = null; // animation frame id
+let carDotEl    = null;
+let carPathPts  = [];
+let carIdx      = 0;
+
+// ── SLOT ID LOOKUP ──
+function getSlotAt(lvl, r, c) {
+  return Object.values(slotsData).find(s => s.level===lvl && s.row_idx===r && s.col_idx===c) || null;
+}
+function occupiedBy(slotId) {
+  return Object.values(parkedData).find(v => v.slot_id===slotId) || null;
+}
+
+// ── RENDER GRID ──
+function renderGrid(lvl) {
+  const section = document.getElementById('level' + lvl);
+  const grid    = GRIDS[lvl];
+  const nav     = activeNav ? parkedData[activeNav] : null;
+  const pathSet = new Set((nav && nav.level===lvl ? nav.path : []).map(([r,c])=>r+','+c));
+
+  const freeCount = Object.values(slotsData).filter(s=>s.level===lvl && !s.is_occupied).length;
+  const totCount  = Object.values(slotsData).filter(s=>s.level===lvl).length;
+
+  section.innerHTML = `
+    <div class="level-hdr">
+      <div class="lvl-badge">${lvl}</div>
+      <div class="lvl-title">Basement ${lvl==='B1'?'1':'2'}</div>
+      <div class="lvl-stat">${freeCount} free / ${totCount} total</div>
+    </div>
+    <div class="floor-wrap">
+      <div class="grid-outer" id="go-${lvl}">
+        <div class="park-grid" id="pg-${lvl}" style="grid-template-columns:repeat(${COLS},1fr)"></div>
+      </div>
+    </div>`;
+
+  const pg = document.getElementById('pg-'+lvl);
+
+  for(let r=0;r<ROWS;r++) {
+    for(let c=0;c<COLS;c++) {
+      const ctype = grid[r][c];
+      const div   = document.createElement('div');
+      div.classList.add('cell');
+      div.dataset.r = r; div.dataset.c = c;
+
+      const slot    = ctype==='slot' ? getSlotAt(lvl,r,c) : null;
+      const occ     = slot ? occupiedBy(slot.slot_id) : null;
+      const isTarget= nav && nav.level===lvl && slot && nav.slot_id===slot.slot_id;
+      const onPath  = pathSet.has(r+','+c);
+
+      if(ctype==='empty') {
+        div.classList.add('empty');
+
+      } else if(ctype==='road') {
+        div.classList.add('road');
+        if(onPath) div.classList.add('path-road');
+
+      } else if(ctype==='lift') {
+        div.classList.add('lift');
+        div.innerHTML = `<div class="cell-icon">🛗</div><div class="cell-lbl" style="color:#a855f7;font-size:0.55rem">LIFT</div>`;
+
+      } else if(ctype==='entry') {
+        div.classList.add('entry');
+        if(onPath) div.classList.add('path-road');
+        let lbl, ico;
+        if(lvl==='B1') {
+          if(c===11) { lbl='ENTRY'; ico='🚗'; }
+          else if(c===10) { lbl='EXIT'; ico='🚪'; }
+          else if(c===0)  { lbl='MESS\nENTRY'; ico='🚪'; }
+          else             { lbl='ENTRY\nBBA'; ico='🚗'; }
+        } else { lbl='ENTRY'; ico='🚗'; }
+        div.innerHTML = `<div style="font-size:0.75rem">${ico}</div><div class="cell-lbl" style="color:var(--green);font-size:0.45rem;white-space:pre-line">${lbl}</div>`;
+
+      } else if(ctype==='ramp') {
+        div.classList.add('entry');
+        if(onPath) div.classList.add('path-road');
+        let lbl, ico, col;
+        if(lvl==='B1') {
+          if(c===8 && r<=4) { lbl='DOWN\nTO EXIT'; ico='🔽'; col='var(--orange)'; }
+          else               { lbl='ENTRY\nFRM B2'; ico='🔼'; col='var(--accent)'; }
+        } else {
+          if(r<=3) { lbl='EXIT\nTO B1'; ico='🔼'; col='var(--orange)'; }
+          else      { lbl='ENTRY\nFRM B1'; ico='🔽'; col='var(--accent)'; }
+        }
+        div.innerHTML = `<div style="font-size:0.75rem">${ico}</div><div class="cell-lbl" style="color:${col};font-size:0.42rem;white-space:pre-line">${lbl}</div>`;
+
+      } else if(ctype==='ramp_struct') {
+        // The escalator/ramp physical structure in B2 — dark textured block
+        div.style.background='#1a1a2a';
+        div.style.border='1.5px solid #333';
+        div.style.borderRadius='4px';
+        div.innerHTML = `<div style="font-size:0.6rem;color:#444;font-family:monospace">▓▓▓</div>`;
+
+      } else if(ctype==='slot' && slot) {
+        div.classList.add('slot');
+        if(isTarget) div.classList.add('target');
+        else if(occ)  div.classList.add('occ');
+        else           div.classList.add('free');
+        const lcolor = isTarget ? 'var(--accent)' : (occ ? 'var(--red)' : 'var(--green)');
+        const plateTag= occ ? `<div class="cell-plate">${occ.plate.substring(0,8)}</div>` : '';
+        div.innerHTML = `<div class="cell-lbl" style="color:${lcolor}">${slot.label}</div><div class="cell-type">${slot.slot_type}</div>${plateTag}`;
+        if(occ) { div.title=`${occ.plate} — ${slot.slot_type}`; div.onclick=()=>navigatePlate(occ.plate); }
+
+      } else if(ctype==='slot') {
+        // slot in grid but not yet in DB (perimeter slots not seeded)
+        div.classList.add('slot','free');
+        div.innerHTML = `<div class="cell-lbl" style="color:var(--green)">SLOT</div>`;
+      }
+
+      pg.appendChild(div);
+    }
+  }
+
+  // Draw SVG path overlay
+  if(nav && nav.level===lvl && nav.path && nav.path.length>1) {
+    requestAnimationFrame(()=>drawPathSVG(lvl, nav.path));
+  }
+}
+
+// ── SVG PATH DRAWING ──
+function drawPathSVG(lvl, path) {
+  const outer = document.getElementById('go-'+lvl);
+  const pg    = document.getElementById('pg-'+lvl);
+  if(!outer || !pg) return;
+
+  // Remove old SVG + cancel old animation
+  outer.querySelectorAll('.path-svg').forEach(el=>el.remove());
+  if(carAnim) { clearTimeout(carAnim); carAnim=null; }
+
+  const cells   = pg.querySelectorAll('.cell');
+  const gridRect = pg.getBoundingClientRect();
+
+  // Build pixel center-points for each path cell
+  const pts = [];
+  for(const [r,c] of path) {
+    const idx  = r*COLS + c;
+    const cell = cells[idx];
+    if(!cell) continue;
+    const rect = cell.getBoundingClientRect();
+    pts.push({
+      x: rect.left - gridRect.left + rect.width/2,
+      y: rect.top  - gridRect.top  + rect.height/2,
+      r, c
+    });
+  }
+  if(pts.length < 2) return;
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg   = document.createElementNS(svgNS,'svg');
+  svg.classList.add('path-svg');
+  svg.setAttribute('viewBox',`0 0 ${pg.offsetWidth} ${pg.offsetHeight}`);
+
+  // ── DEFS ──
+  const defs = document.createElementNS(svgNS,'defs');
+
+  // Arrow marker (direction of travel)
+  const marker = document.createElementNS(svgNS,'marker');
+  marker.id = 'arr'+lvl;
+  marker.setAttribute('markerWidth','10'); marker.setAttribute('markerHeight','8');
+  marker.setAttribute('refX','7'); marker.setAttribute('refY','4');
+  marker.setAttribute('orient','auto');
+  const arrowPoly = document.createElementNS(svgNS,'polygon');
+  arrowPoly.setAttribute('points','0 0, 10 4, 0 8');
+  arrowPoly.setAttribute('fill','#00d4ff');
+  arrowPoly.setAttribute('opacity','0.9');
+  marker.appendChild(arrowPoly); defs.appendChild(marker);
+
+  // Green->cyan gradient along path
+  const grad = document.createElementNS(svgNS,'linearGradient');
+  grad.id = 'pathGrad'+lvl;
+  grad.setAttribute('gradientUnits','userSpaceOnUse');
+  grad.setAttribute('x1',pts[0].x);   grad.setAttribute('y1',pts[0].y);
+  grad.setAttribute('x2',pts[pts.length-1].x); grad.setAttribute('y2',pts[pts.length-1].y);
+  const gs1=document.createElementNS(svgNS,'stop');
+  gs1.setAttribute('offset','0%');   gs1.setAttribute('stop-color','#00ff88');
+  const gs2=document.createElementNS(svgNS,'stop');
+  gs2.setAttribute('offset','100%'); gs2.setAttribute('stop-color','#00d4ff');
+  grad.appendChild(gs1); grad.appendChild(gs2); defs.appendChild(grad);
+
+  svg.appendChild(defs);
+  outer.style.position='relative';
+  outer.appendChild(svg);
+
+  const ptStr = pts.map(p=>`${p.x},${p.y}`).join(' ');
+
+  // Thick outer glow
+  const glow = document.createElementNS(svgNS,'polyline');
+  glow.setAttribute('points',ptStr);
+  glow.setAttribute('fill','none');
+  glow.setAttribute('stroke','rgba(0,255,136,0.12)');
+  glow.setAttribute('stroke-width','14');
+  glow.setAttribute('stroke-linecap','round');
+  glow.setAttribute('stroke-linejoin','round');
+  glow.style.filter='blur(5px)';
+  svg.appendChild(glow);
+
+  // Inner glow
+  const glow2 = document.createElementNS(svgNS,'polyline');
+  glow2.setAttribute('points',ptStr);
+  glow2.setAttribute('fill','none');
+  glow2.setAttribute('stroke','rgba(0,212,255,0.25)');
+  glow2.setAttribute('stroke-width','7');
+  glow2.setAttribute('stroke-linecap','round');
+  glow2.setAttribute('stroke-linejoin','round');
+  svg.appendChild(glow2);
+
+  // Main path line with gradient + arrow markers at midpoints
+  const line = document.createElementNS(svgNS,'polyline');
+  line.setAttribute('points',ptStr);
+  line.setAttribute('fill','none');
+  line.setAttribute('stroke',`url(#pathGrad${lvl})`);
+  line.setAttribute('stroke-width','3.5');
+  line.setAttribute('stroke-linecap','round');
+  line.setAttribute('stroke-linejoin','round');
+  line.setAttribute('marker-mid',`url(#arr${lvl})`);
+  line.setAttribute('marker-end',`url(#arr${lvl})`);
+
+  // Animated draw
+  const totalLen = pts.reduce((acc,p,i)=>{
+    if(i===0) return 0;
+    const dx=p.x-pts[i-1].x, dy=p.y-pts[i-1].y;
+    return acc+Math.sqrt(dx*dx+dy*dy);
+  },0);
+  line.style.strokeDasharray  = totalLen;
+  line.style.strokeDashoffset = totalLen;
+  line.style.animation = 'drawLine 1.5s cubic-bezier(0.4,0,0.2,1) forwards';
+  svg.appendChild(line);
+
+  // Turn markers — circle at each turn point
+  for(let i=1;i<pts.length-1;i++) {
+    const dr1=pts[i].r-pts[i-1].r,  dc1=pts[i].c-pts[i-1].c;
+    const dr2=pts[i+1].r-pts[i].r,  dc2=pts[i+1].c-pts[i].c;
+    if(dr1!==dr2 || dc1!==dc2) {  // direction changed = turn
+      const tc = document.createElementNS(svgNS,'circle');
+      tc.setAttribute('cx',pts[i].x); tc.setAttribute('cy',pts[i].y); tc.setAttribute('r','5');
+      tc.setAttribute('fill','none');
+      tc.setAttribute('stroke','#ffd700'); tc.setAttribute('stroke-width','2');
+      svg.appendChild(tc);
+    }
+  }
+
+  // Entry dot — pulsing green
+  const startDot = document.createElementNS(svgNS,'circle');
+  startDot.setAttribute('cx',pts[0].x); startDot.setAttribute('cy',pts[0].y); startDot.setAttribute('r','7');
+  startDot.setAttribute('fill','#00ff88'); startDot.setAttribute('stroke','white'); startDot.setAttribute('stroke-width','2');
+  startDot.style.animation='entryDotPulse 1s ease-in-out infinite';
+  svg.appendChild(startDot);
+
+  // START label
+  const startTxt = document.createElementNS(svgNS,'text');
+  startTxt.setAttribute('x',pts[0].x+10); startTxt.setAttribute('y',pts[0].y-10);
+  startTxt.setAttribute('fill','#00ff88'); startTxt.setAttribute('font-size','9');
+  startTxt.setAttribute('font-family','Share Tech Mono,monospace'); startTxt.setAttribute('font-weight','bold');
+  startTxt.textContent='ENTRY';
+  svg.appendChild(startTxt);
+
+  // END label
+  const endTxt = document.createElementNS(svgNS,'text');
+  endTxt.setAttribute('x',pts[pts.length-1].x+10); endTxt.setAttribute('y',pts[pts.length-1].y-10);
+  endTxt.setAttribute('fill','#00d4ff'); endTxt.setAttribute('font-size','9');
+  endTxt.setAttribute('font-family','Share Tech Mono,monospace'); endTxt.setAttribute('font-weight','bold');
+  endTxt.textContent='PARK HERE';
+  svg.appendChild(endTxt);
+
+  // Animated 🚗 car dot (yellow) looping
+  const carDot = document.createElementNS(svgNS,'circle');
+  carDot.setAttribute('r','7');
+  carDot.setAttribute('fill','#ffd700');
+  carDot.setAttribute('stroke','#fff'); carDot.setAttribute('stroke-width','1.5');
+  carDot.style.filter='drop-shadow(0 0 8px #ffd700)';
+  svg.appendChild(carDot);
+
+  // Car direction arrow overlay
+  const carArrow = document.createElementNS(svgNS,'text');
+  carArrow.setAttribute('text-anchor','middle'); carArrow.setAttribute('dominant-baseline','middle');
+  carArrow.setAttribute('font-size','10'); carArrow.style.pointerEvents='none';
+  carArrow.textContent='🚗';
+  svg.appendChild(carArrow);
+
+  // Animate car looping
+  carPathPts = pts; carIdx = 0;
+  function moveCar() {
+    if(!pts.length) return;
+    const idx = carIdx % pts.length;
+    const p = pts[idx];
+    carDot.setAttribute('cx', p.x); carDot.setAttribute('cy', p.y);
+    carArrow.setAttribute('x', p.x); carArrow.setAttribute('y', p.y);
+
+    // Rotate car based on direction
+    if(idx < pts.length-1) {
+      const nx=pts[idx+1].x-p.x, ny=pts[idx+1].y-p.y;
+      const angle=Math.atan2(ny,nx)*180/Math.PI;
+      carArrow.setAttribute('transform',`rotate(${angle},${p.x},${p.y})`);
+    }
+
+    carIdx++;
+    const delay = carIdx >= pts.length ? 800 : 130;  // pause at end before loop
+    if(carIdx >= pts.length) carIdx = 0;
+    carAnim = setTimeout(moveCar, delay);
+  }
+  setTimeout(moveCar, 600);
+
+  // CSS keyframes injection
+  if(!document.getElementById('pathAnimStyle')) {
+    const s=document.createElement('style'); s.id='pathAnimStyle';
+    s.textContent=`
+      @keyframes drawLine { to { stroke-dashoffset: 0; } }
+      @keyframes entryDotPulse { 0%,100%{r:7;opacity:1} 50%{r:10;opacity:0.6} }
+    `;
+    document.head.appendChild(s);
+  }
+}
+
+// ── ALLOCATE ──
+async function allocate() {
+  const plate = document.getElementById('plateIn').value.trim().toUpperCase();
+  const vtype = document.getElementById('vtypeIn').value;
+  const entry = document.getElementById('entryLvlIn').value;
+
+  if(!plate || plate.length < 4) { showToast('Enter a valid plate number (min 4 chars)', 'error'); return; }
+
+  const btn = document.getElementById('allocBtn');
+  btn.disabled = true; btn.textContent = '⟳ ALLOCATING...';
+
+  try {
+    const resp = await fetch(`${API}/entry`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({plate, vehicle_type:vtype, entry_level:entry})
+    });
+    const data = await resp.json();
+
+    if(resp.ok) {
+      document.getElementById('plateIn').value = '';
+      activeNav = data.plate;
+      await refreshAll();
+      switchTab('navigate');
+      showToast(`✅ ${data.plate} → Slot ${data.slot_label} on ${data.level}`, 'success');
+      // Scroll to level
+      setTimeout(()=>{
+        document.getElementById('level'+data.level)?.scrollIntoView({behavior:'smooth',block:'start'});
+      },300);
+    } else {
+      showToast(data.error || 'Allocation failed', 'error');
+    }
+  } catch(e) {
+    showToast('Cannot connect to backend — is backend.py running?', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '⬡ DETECT & ALLOCATE SLOT';
+  }
+}
+
+// ── NAVIGATE ──
+function navigatePlate(plate) {
+  activeNav = plate;
+  updateNavPanel();
+  renderGrid('B1'); renderGrid('B2');
+  switchTab('navigate');
+  // Scroll map to level
+  const lvl = parkedData[plate]?.level;
+  if(lvl) setTimeout(()=>document.getElementById('level'+lvl)?.scrollIntoView({behavior:'smooth',block:'start'}),200);
+}
+
+// ── EXIT → redirect to receipt page ──
+function exitVehicle(plate) {
+  // Redirect to receipt page with plate pre-filled
+  window.location.href = `/receipt?plate=${encodeURIComponent(plate)}`;
+}
+}
+
+// ── UPDATE NAV PANEL ──
+function updateNavPanel() {
+  const nav = activeNav ? parkedData[activeNav] : null;
+  const card  = document.getElementById('navCard');
+  const empty = document.getElementById('navEmpty');
+
+  if(!nav) {
+    card.classList.remove('show'); empty.style.display='block'; return;
+  }
+  card.classList.add('show'); empty.style.display='none';
+
+  document.getElementById('nPlate').textContent  = activeNav;
+  document.getElementById('nLvl').textContent    = nav.level;
+  document.getElementById('nSlot').textContent   = nav.slot_label;
+  document.getElementById('nType').textContent   = nav.vehicle_type?.toUpperCase();
+  document.getElementById('nTime').textContent   = nav.entry_time?.slice(11,16) || '--';
+  document.getElementById('mDist').textContent   = (nav.distance_m||'--')+'m';
+  document.getElementById('mTime').textContent   = nav.est_time||'--';
+  document.getElementById('mTurns').textContent  = nav.turns??'--';
+
+  const sl = document.getElementById('stepsList');
+  sl.innerHTML = (nav.steps||[]).map((s,i)=>
+    `<div class="step-row${i===0?' active-step':''}">
+      <div class="step-num">${i+1}</div>
+      <div class="step-txt">${s.icon} <b>${s.text.replace('Go ','').replace('Turn ','Turn ')}</b></div>
+    </div>`
+  ).join('');
+}
+
+// ── VEHICLES LIST ──
+function renderVehicleList() {
+  const el = document.getElementById('vehList');
+  const keys = Object.keys(parkedData);
+  if(!keys.length) { el.innerHTML='<div class="empty-state">No vehicles currently parked</div>'; return; }
+  el.innerHTML = keys.map(plate => {
+    const v = parkedData[plate];
+    const isActive = plate === activeNav;
+    return `<div class="veh-card ${isActive?'active-nav':''}">
+      <div>
+        <div class="veh-plate">${plate}</div>
+        <div class="veh-info">${v.level} › ${v.slot_label} &nbsp;·&nbsp; ${v.vehicle_type} &nbsp;·&nbsp; in at ${v.entry_time?.slice(11,16)}</div>
+      </div>
+      <div class="veh-btns">
+        <button class="btn-sm btn-nav" onclick="navigatePlate('${plate}')">📍 Nav</button>
+        <button class="btn-sm btn-exit" onclick="exitVehicle('${plate}')">🚪 Exit</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── LOG ──
+async function loadLog() {
+  const el = document.getElementById('logList');
+  try {
+    const resp = await fetch(`${API}/log`);
+    const rows = await resp.json();
+    if(!rows.length) { el.innerHTML='<div class="empty-state">No activity yet</div>'; return; }
+    el.innerHTML = rows.map(r=>`
+      <div class="log-row ${r.action.toLowerCase()}">
+        <span class="log-action ${r.action.toLowerCase()}">${r.action}</span>
+        <span class="log-plate">${r.plate}</span>
+        <span class="log-slot">${r.level} › ${r.slot_id}</span>
+        <span class="log-time">${r.timestamp?.slice(11,16)}</span>
+      </div>`).join('');
+  } catch(e) { el.innerHTML='<div class="empty-state">Failed to load log</div>'; }
+}
+
+// ── STATS ──
+async function loadStats() {
+  try {
+    const resp = await fetch(`${API}/stats`);
+    const s = await resp.json();
+    document.getElementById('hFree').textContent  = s.free;
+    document.getElementById('hOcc').textContent   = s.occupied;
+    document.getElementById('hTotal').textContent = s.total;
+  } catch(e){}
+}
+
+// ── REFRESH ALL ──
+async function refreshAll() {
+  try {
+    const [slotsResp, vehResp] = await Promise.all([
+      fetch(`${API}/slots`), fetch(`${API}/vehicles`)
+    ]);
+    const slots = await slotsResp.json();
+    const vehs  = await vehResp.json();
+
+    slotsData  = Object.fromEntries(slots.map(s=>[s.slot_id, s]));
+    parkedData = Object.fromEntries(vehs.map(v=>[v.plate,  v]));
+
+    await loadStats();
+    renderGrid('B1');
+    renderGrid('B2');
+    renderVehicleList();
+    updateNavPanel();
+
+    // Connection online
+    document.getElementById('connDot').classList.add('online');
+    document.getElementById('connTxt').textContent = 'ONLINE';
+  } catch(e) {
+    document.getElementById('connDot').classList.remove('online');
+    document.getElementById('connTxt').textContent = 'OFFLINE';
+  }
+}
+
+// ── TABS ──
+function switchTab(name) {
+  document.querySelectorAll('.sb-tab').forEach((t,i)=>{
+    const names=['entry','navigate','vehicles','log'];
+    t.classList.toggle('active', names[i]===name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  if(name==='log') loadLog();
+}
+
+// ── TOAST ──
+let toastTimer;
+function showToast(msg, type='info') {
+  const old=document.getElementById('_toast'); if(old) old.remove();
+  clearTimeout(toastTimer);
+  const t=document.createElement('div');
+  t.id='_toast'; t.className=`toast ${type}`; t.textContent=msg;
+  document.body.appendChild(t);
+  toastTimer=setTimeout(()=>t.remove(), 3500);
+}
+
+// ── ENTER KEY ──
+document.getElementById('plateIn').addEventListener('keydown', e=>{ if(e.key==='Enter') allocate(); });
+
+// ── INIT ──
+async function init() {
+  await refreshAll();
+  document.getElementById('loadingOverlay').style.opacity='0';
+  setTimeout(()=>document.getElementById('loadingOverlay').style.display='none', 500);
+  // Auto-refresh every 8 seconds
+  setInterval(refreshAll, 8000);
+}
+
+init();
+</script>
+</body>
+</html>
